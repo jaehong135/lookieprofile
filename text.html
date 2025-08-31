@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>스크롤 애니메이션 레이더 차트</title>
+<style>
+  :root { --size: 320px; --stroke: 2.5; --bg:#0b0d12; --ink:#f3f5f7; --accent:#ff7a59;}
+  body{margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Apple SD Gothic Neo,Noto Sans KR,sans-serif; background:#111; color:#eee}
+  .spacer{height:70vh; display:flex; align-items:center; justify-content:center; color:#888}
+  .chart-section{max-width:960px; margin:0 auto; padding:64px 20px}
+  .radar-wrap{display:grid; gap:28px; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); align-items:center}
+  .card{background:var(--bg); border:1px solid #1b1f29; border-radius:16px; padding:20px}
+  .title{font-weight:700; margin:0 0 8px}
+  .subtitle{margin:0 0 16px; color:#b6bcc7; font-size:14px}
+  /* SVG sizing */
+  .radar{width:100%; max-width:var(--size); aspect-ratio:1/1; display:block}
+  /* lines & labels */
+  .grid-line{stroke:#2a3140; stroke-width:1}
+  .axis-line{stroke:#364055; stroke-width:1}
+  .label{font-size:12px; fill:#c9d1e0; text-anchor:middle; dominant-baseline:middle}
+  /* polygon & dots */
+  .shape{fill:rgba(255,122,89,.15); stroke:var(--accent); stroke-width:var(--stroke); filter: drop-shadow(0 0 8px rgba(255,122,89,.3));}
+  .dot{fill:var(--accent); r:5}
+  /* animation states */
+  .collapsed .shape{transform-origin:center; transform:scale(0); opacity:.2}
+  .collapsed .dot{r:0}
+  .expanded .shape{transform:scale(1); opacity:1; transition:transform 900ms cubic-bezier(.2,.9,.25,1), opacity 900ms}
+  .expanded .dot{transition:r 700ms ease-out; r:5}
+  /* accessibility / reduce motion */
+  @media (prefers-reduced-motion: reduce){
+    .expanded .shape, .collapsed .shape{transition:none}
+    .expanded .dot, .collapsed .dot{transition:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="spacer">아래로 스크롤 ↓</div>
+
+<section class="chart-section" id="skills">
+  <h2 style="margin:0 0 8px">능력치 그래프</h2>
+  <p style="margin:0 0 28px; color:#b6bcc7">섹션이 화면에 들어오면 점이 펼쳐집니다. (0~100)</p>
+
+  <div class="radar-wrap">
+    <!-- 예시 1: 이미지의 축 이름을 가정(필요에 맞게 바꿔도 됨) -->
+    <div class="card">
+      <p class="title">디자인 역량</p>
+      <p class="subtitle">데이터-속성으로 값만 수정</p>
+      <div class="radar" 
+           data-labels="문제해결력,논리,피드백수용,커뮤니케이션,상대이해,리더십"
+           data-values="82,90,70,65,78,74"></div>
+    </div>
+
+    <!-- 예시 2 -->
+    <div class="card">
+      <p class="title">프론트엔드 역량</p>
+      <p class="subtitle">0~100 사이 정수/소수 OK</p>
+      <div class="radar" 
+           data-labels="React,JS,HTML/CSS,성능,테스트,협업"
+           data-values="88,92,80,60,55,73"></div>
+    </div>
+  </div>
+</section>
+
+<div class="spacer">끝! ↑ 위/아래로 스크롤하며 확인</div>
+
+<script>
+/**
+ * 레이더 차트 생성기
+ * - 6축 기준(원하면 축 수 늘려도 동작)
+ * - 값 0~100 -> 반지름 비율 매핑
+ * - 섹션 진입시 점(중심)에서 목표값까지 보간하며 애니메이션
+ */
+(function(){
+  const RAD = Math.PI / 180;
+
+  function buildRadar(el){
+    const labels = (el.dataset.labels || '').split(',').map(s=>s.trim()).filter(Boolean);
+    const values = (el.dataset.values || '').split(',').map(v=>+v);
+    const N = Math.max(labels.length, values.length);
+    if(!N) return;
+
+    const size = el.clientWidth || 320;
+    const pad  = 28;                    // 라벨 여백
+    const R    = (size/2) - pad;        // 실제 반지름
+    const cx   = size/2, cy = size/2;
+
+    // SVG 만들기
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('width', size); svg.setAttribute('height', size);
+
+    // 배경 레벨(동심원 4개)
+    const LEVELS = 4;
+    for(let i=1;i<=LEVELS;i++){
+      const r = (R/LEVELS)*i;
+      const circle = document.createElementNS(svg.namespaceURI,'circle');
+      circle.setAttribute('class','grid-line');
+      circle.setAttribute('cx',cx); circle.setAttribute('cy',cy); circle.setAttribute('r', r);
+      circle.setAttribute('fill','none');
+      svg.appendChild(circle);
+    }
+
+    // 축 + 라벨
+    const axes = [];
+    for(let i=0;i<N;i++){
+      const ang = -90 + (360/N)*i;      // 위쪽이 0도
+      const x = cx + R * Math.cos(ang*RAD);
+      const y = cy + R * Math.sin(ang*RAD);
+
+      // 축 선
+      const axis = document.createElementNS(svg.namespaceURI,'line');
+      axis.setAttribute('class','axis-line');
+      axis.setAttribute('x1',cx); axis.setAttribute('y1',cy);
+      axis.setAttribute('x2',x);  axis.setAttribute('y2',y);
+      svg.appendChild(axis);
+
+      // 라벨
+      if(labels[i]){
+        const lx = cx + (R + 16) * Math.cos(ang*RAD);
+        const ly = cy + (R + 16) * Math.sin(ang*RAD);
+        const t = document.createElementNS(svg.namespaceURI,'text');
+        t.setAttribute('class','label'); t.setAttribute('x', lx); t.setAttribute('y', ly);
+        t.textContent = labels[i];
+        svg.appendChild(t);
+      }
+      axes.push({ang});
+    }
+
+    // 데이터 폴리곤 + 점
+    const poly = document.createElementNS(svg.namespaceURI,'polygon');
+    poly.setAttribute('class','shape');
+    svg.appendChild(poly);
+
+    const dots = values.map(()=> {
+      const c = document.createElementNS(svg.namespaceURI,'circle');
+      c.setAttribute('class','dot');
+      c.setAttribute('cx',cx); c.setAttribute('cy',cy); c.setAttribute('r',0);
+      svg.appendChild(c);
+      return c;
+    });
+
+    // 상태 클래스(점 → 펼침)
+    el.classList.add('collapsed');
+    el.appendChild(svg);
+
+    // 좌표 계산
+    function coordsFor(progress){ // progress: 0~1
+      const pts = [];
+      for(let i=0;i<N;i++){
+        const val = Math.max(0, Math.min(100, values[i] ?? 0));
+        const ang = axes[i].ang * RAD;
+        const rTarget = (val/100) * R;
+        const rNow = rTarget * progress;
+        const x = cx + rNow * Math.cos(ang);
+        const y = cy + rNow * Math.sin(ang);
+        pts.push([x,y]);
+      }
+      return pts;
+    }
+    function draw(progress){
+      const pts = coordsFor(progress);
+      poly.setAttribute('points', pts.map(p=>p.join(',')).join(' '));
+      pts.forEach((p,i)=>{ dots[i].setAttribute('cx',p[0]); dots[i].setAttribute('cy',p[1]); });
+    }
+
+    // 외부에서 호출할 API 저장
+    el.__radar = {
+      play: () => animateTo(1),
+      reset: () => { draw(0); el.classList.remove('expanded'); el.classList.add('collapsed'); }
+    };
+
+    // 최초(점 상태)
+    draw(0);
+
+    // 보간 애니메이션
+    function animateTo(target){
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const DUR = reduce ? 0 : 900;
+      const start = performance.now();
+      el.classList.remove('collapsed');
+      el.classList.add('expanded');
+
+      function step(t){
+        const k = Math.min(1, (t-start)/DUR);
+        // 부드러운 easeOutCubic
+        const eased = 1 - Math.pow(1-k, 3);
+        draw(eased);
+        if(k<1) requestAnimationFrame(step);
+      }
+      if(DUR===0){ draw(1); return; }
+      requestAnimationFrame(step);
+    }
+  }
+
+  // 모든 .radar 초기화
+  const charts = Array.from(document.querySelectorAll('.radar'));
+  charts.forEach(buildRadar);
+
+  // 섹션 진입 감지(IntersectionObserver)
+  const section = document.querySelector('.chart-section');
+  const playOnce = new WeakSet(); // 한 번만 재생하고 싶다면 유지
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries)=>{
+    entries.forEach(entry=>{
+      if(entry.isIntersecting){
+        charts.forEach(el=>{
+          if(!playOnce.has(el)){ el.__radar.play(); playOnce.add(el); }
+        });
+      }
+    });
+  }, { threshold: 0.35 }) : null;
+
+  if(io) io.observe(section);
+  else { // 폴백: 즉시 재생
+    charts.forEach(el=> el.__radar.play());
+  }
+
+  // 필요 시 값 변경 API 예시:
+  // document.querySelector('.radar').dataset.values = "10,20,30,40,50,60";
+  // document.querySelector('.radar').__radar.reset(); document.querySelector('.radar').__radar.play();
+})();
+</script>
+</body>
+</html>

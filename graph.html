@@ -1,0 +1,94 @@
+<!-- 첫 번째 그래프 -->
+<section class="chart-section" id="chart1">
+  <h2>그래프 1</h2>
+  <div class="radar" 
+       data-labels="문제해결력,논리,피드백수용,커뮤니케이션,상대이해,리더십"
+       data-values="82,90,70,65,78,74"></div>
+</section>
+
+<!-- 두 번째 그래프 -->
+<section class="chart-section" id="chart2">
+  <h2>그래프 2</h2>
+  <div class="radar" 
+       data-labels="React,JS,HTML/CSS,성능,테스트,협업"
+       data-values="88,92,80,60,55,73"></div>
+</section>
+
+<script>
+(function(){
+  const RAD = Math.PI/180;
+  function buildRadar(el){
+    const labels=(el.dataset.labels||'').split(',').map(s=>s.trim());
+    const values=(el.dataset.values||'').split(',').map(v=>+v);
+    const N=Math.max(labels.length,values.length); if(!N)return;
+
+    const size=el.clientWidth||320, pad=28, R=(size/2)-pad;
+    const cx=size/2, cy=size/2;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox',`0 0 ${size} ${size}`);
+    el.appendChild(svg);
+
+    // grid
+    for(let i=1;i<=4;i++){
+      let c=document.createElementNS(svg.namespaceURI,'circle');
+      c.setAttribute('class','grid-line'); c.setAttribute('cx',cx); c.setAttribute('cy',cy); c.setAttribute('r',(R/4)*i);
+      svg.appendChild(c);
+    }
+    const axes=[];
+    for(let i=0;i<N;i++){
+      let ang=-90+(360/N)*i, rad=ang*RAD;
+      let x=cx+R*Math.cos(rad), y=cy+R*Math.sin(rad);
+      let l=document.createElementNS(svg.namespaceURI,'line');
+      l.setAttribute('class','axis-line'); l.setAttribute('x1',cx); l.setAttribute('y1',cy); l.setAttribute('x2',x); l.setAttribute('y2',y);
+      svg.appendChild(l);
+      if(labels[i]){
+        let tx=cx+(R+16)*Math.cos(rad), ty=cy+(R+16)*Math.sin(rad);
+        let t=document.createElementNS(svg.namespaceURI,'text');
+        t.setAttribute('class','label'); t.setAttribute('x',tx); t.setAttribute('y',ty);
+        t.textContent=labels[i]; svg.appendChild(t);
+      }
+      axes.push(rad);
+    }
+
+    const poly=document.createElementNS(svg.namespaceURI,'polygon'); poly.setAttribute('class','shape'); svg.appendChild(poly);
+    const dots=values.map(()=>{let d=document.createElementNS(svg.namespaceURI,'circle'); d.setAttribute('class','dot'); d.setAttribute('cx',cx); d.setAttribute('cy',cy); svg.appendChild(d); return d;});
+    el.classList.add('collapsed');
+
+    function coords(progress){
+      return values.map((v,i)=>{
+        let r=(Math.max(0,Math.min(100,v))/100)*R*progress;
+        return [cx+r*Math.cos(axes[i]), cy+r*Math.sin(axes[i])];
+      });
+    }
+    function draw(progress){
+      let pts=coords(progress);
+      poly.setAttribute('points',pts.map(p=>p.join(',')).join(' '));
+      pts.forEach((p,i)=>{dots[i].setAttribute('cx',p[0]); dots[i].setAttribute('cy',p[1]);});
+    }
+    draw(0);
+
+    el.__radar={ play:()=>{
+      el.classList.remove('collapsed'); el.classList.add('expanded');
+      let start=performance.now();
+      (function anim(t){
+        let k=Math.min(1,(t-start)/900); let e=1-Math.pow(1-k,3);
+        draw(e); if(k<1) requestAnimationFrame(anim);
+      })(start);
+    }};
+  }
+
+  const charts=document.querySelectorAll('.radar');
+  charts.forEach(buildRadar);
+
+  // 각 섹션별로 따로 감지
+  charts.forEach(el=>{
+    const io=new IntersectionObserver(entries=>{
+      entries.forEach(e=>{
+        if(e.isIntersecting){ el.__radar.play(); io.disconnect(); }
+      });
+    },{threshold:0.35});
+    io.observe(el);
+  });
+})();
+</script>
+

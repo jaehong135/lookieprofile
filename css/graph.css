@@ -1,0 +1,22 @@
+:root { 
+--size: 320px; 
+--stroke: 2.5;
+--bg:#0b0d12;
+--accent:#ff7a59;}
+
+
+
+body{background:#111; color:#eee; font-family:sans-serif; margin:0; padding:40px 0}
+
+
+.chart-section{margin:100px auto; max-width:500px; text-align:center}
+.radar{width:100%; max-width:var(--size); aspect-ratio:1/1; margin:auto; display:block}
+.grid-line{stroke:#2a3140; fill:none}
+.axis-line{stroke:#364055}
+.label{fill:#c9d1e0; font-size:12px; text-anchor:middle; dominant-baseline:middle}
+.shape{fill:rgba(255,122,89,.15); stroke:var(--accent); stroke-width:var(--stroke);}
+.dot{fill:var(--accent); r:5}
+.collapsed .shape{transform-origin:center; transform:scale(0); opacity:.2}
+.collapsed .dot{r:0}
+.expanded .shape{transform:scale(1); opacity:1; transition:transform 900ms, opacity 900ms}
+.expanded .dot{transition:r 700ms ease-out; r:5}
